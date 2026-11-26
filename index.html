@@ -1309,6 +1309,14 @@ html.ct-sess #app.hidden{display:flex!important}
 .dp-fee{border-radius:12px;padding:10px 12px;background:#F3F3F6}
 .dp-fee-t{display:flex;align-items:center;gap:7px;font-size:16px;font-weight:800}
 .dp-fee-s{font-size:12.5px;color:var(--muted);margin-top:2px;font-weight:500}
+.ship-auto:empty{display:none}
+.ship-auto{margin:0 0 12px;padding:11px 13px;border-radius:12px;background:#fff;border:.5px solid var(--line);box-shadow:var(--sh)}
+.ship-auto .sa-t{display:flex;align-items:center;gap:7px;font-size:15px;font-weight:800;color:var(--ink)}
+.ship-auto .sa-t.warn{color:var(--rojo)}
+.ship-auto .sa-s{font-size:12.5px;color:var(--muted);margin-top:3px;font-weight:500}
+.ship-auto .sa-acts{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px}
+.ship-auto .lnk{font-size:13.5px;font-weight:600;font-family:inherit;color:var(--rojo);background:none;border:0;padding:6px 0;min-height:36px;text-decoration:none}
+.ship-auto .lnk.strong{font-weight:800}
 .dp-fee.ok{background:#EAF4EE;color:#1F6B45} .dp-fee.ok .dp-fee-s{color:#3c7d5a}
 .dp-fee.due{background:#fff;border:1.5px solid var(--negro);color:var(--ink)}
 .dp-fee.warn{background:#FBF0D9;color:#7a4e05} .dp-fee.warn .dp-fee-s{color:#946a1a}
@@ -1324,6 +1332,8 @@ html.rol-carn .dp-addr{font-size:19px} html.rol-carn .kdel-w{font-size:16px} htm
 
 .out-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:44px;min-height:44px;padding:0 12px;border-radius:12px;border:.5px solid var(--line);background:#fff;box-shadow:var(--sh);color:var(--ink);font:600 13.5px var(--font);cursor:pointer}
 .out-btn:active{background:#f1f1f4}
+@media(max-width:980px){.out-btn.sw .out-lbl{display:none}.ctop .cp-lbl{display:none}}
+@media(max-width:800px){.ctop-sync #syncClock{display:none}}
 .out-lbl{display:none}
 @media (min-width:700px){ .out-lbl{display:inline} }
 .cb-warn{display:flex;gap:9px;align-items:flex-start;background:#FBF0D9;color:#7a4e05;border-radius:11px;padding:10px 12px;font-size:14px;font-weight:600;margin:8px 0;text-align:left}
@@ -2708,6 +2718,7 @@ function ic(n,s=20){const p={
   pin:'<path d="M12 21s7-5.5 7-11a7 7 0 10-14 0c0 5.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   sound:'<path d="M4 9.5h3L12 5v14l-5-4.5H4zM15.5 8.5a5 5 0 010 7M18.5 6a8.5 8.5 0 010 12"/>',
   soundoff:'<path d="M4 9.5h3L12 5v14l-5-4.5H4zM16 9.5l5 5M21 9.5l-5 5"/>',
+  swap:'<path d="M7 4L3.5 7.5 7 11M3.5 7.5h13M17 13l3.5 3.5L17 20M20.5 16.5h-13"/>',
   logout:'<path d="M9.5 4.5H6.8A2.3 2.3 0 004.5 6.8v10.4a2.3 2.3 0 002.3 2.3h2.7M15 8l4 4-4 4M19 12H9.5"/>',
   gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>'
  }[n]||'';
@@ -2745,8 +2756,9 @@ async function doLogin(){
     await enterApp(selRole);
   }catch(e){ $("#loginErr").textContent="No pude entrar. Revisa la conexión."; go.disabled=false; }
 }
+let _switching=false;
 async function enterApp(role){
-  session.role=role; _carnSigLast=''; // forzar pintado completo al entrar
+  session.role=role; if(role==='admin') session.realAdmin=true; else if(!_switching) session.realAdmin=false; _carnSigLast=''; // forzar pintado completo al entrar
   document.documentElement.classList.toggle('rol-carn', role==='carnicero'); _seenReady=false; _seenCards.clear(); _prevBadge=null;
   // El carnicero lee a distancia: "Texto grande" arranca encendido la primera vez (después manda su elección).
   if(role==='carnicero' && localStorage.getItem('ct_v2_bigtext')==null){ bigText=true; localStorage.setItem('ct_v2_bigtext','on'); applyBigText(); }
@@ -2776,8 +2788,38 @@ function pendingWork(){
   }catch(e){}
   return w;
 }
+/* Cambio de vista admin ⇄ carnicero (iPad compartido).
+   - Si la sesión REAL es de admin: cambia al instante, en los dos sentidos (la cuenta no cambia, solo la pantalla).
+   - Si la sesión real es de carnicero y quiere ir a admin: pide la contraseña de administrador (no se abre sin ella). */
+async function switchView(){
+  const w=pendingWork();
+  if(session.role==='admin'){ _switching=true; try{ await enterApp('carnicero'); }finally{ _switching=false; } return; }
+  if(session.realAdmin){ await enterApp('admin'); return; }
+  $("#overlayHost").innerHTML=`<div class="overlay" role="dialog" aria-modal="true" aria-label="Vista admin" onclick="if(event.target===this)dismissLogout()"><div class="confirm-box">
+    <div class="cb-t">Pasar a vista admin</div>
+    <div class="cb-s">Escribí la contraseña de administrador. Los pedidos del tablero no se tocan.</div>
+    <input class="inp" id="swPw" type="password" autocomplete="current-password" placeholder="Contraseña de administrador" style="margin:10px 0 4px" onkeydown="if(event.key==='Enter')switchToAdmin()">
+    <div id="swErr" style="color:var(--rojo);font-size:13px;min-height:18px"></div>
+    <div class="cb-row"><button class="btn ghost block" onclick="dismissLogout()">Cancelar</button>
+      <button class="btn red block" id="swGo" onclick="switchToAdmin()">Entrar</button></div>
+  </div></div>`;
+  setTimeout(()=>{ const e=$("#swPw"); if(e) e.focus(); },60);
+}
+async function switchToAdmin(){
+  const pw=($("#swPw")||{}).value||''; if(!pw){ $("#swErr").textContent='Escribí la contraseña.'; return; }
+  const go=$("#swGo"); go.disabled=true; $("#swErr").textContent='Verificando…';
+  try{
+    if(!USE_SUPA){ if(pw!==CREDS.admin){ $("#swErr").textContent='Contraseña incorrecta.'; go.disabled=false; return; } }
+    else{
+      const {error}=await supa.auth.signInWithPassword({email:AUTH_EMAILS.admin, password:pw});
+      if(error){ $("#swErr").textContent='Contraseña incorrecta.'; go.disabled=false; return; }
+    }
+    $("#overlayHost").innerHTML=''; await enterApp('admin');
+  }catch(e){ $("#swErr").textContent='No pude verificar. Revisá la conexión.'; go.disabled=false; }
+}
 function askLogout(){
   const w=pendingWork();
+  if(!w.length){ logout(); return; } // sin trabajo a medias: «Salir» sale directo, sin preguntar
   $("#overlayHost").innerHTML=`<div class="overlay" role="dialog" aria-modal="true" aria-label="Cerrar sesión" onclick="if(event.target===this)dismissLogout()"><div class="confirm-box">
     <div class="cb-t">¿Cerrar sesión?</div>
     ${w.length?`<div class="cb-warn">${ic('clock',16)}<div>${w.map(esc).join('<br>')}</div></div>`:''}
@@ -2788,7 +2830,7 @@ function askLogout(){
 }
 // Cancelar NO re-renderiza ni limpia nada (así no se pierde el borrador): solo quita el aviso.
 function dismissLogout(){ const h=$("#overlayHost"); if(h && h.querySelector('.confirm-box') && h.querySelector('[aria-label="Cerrar sesión"]')) h.innerHTML=''; }
-function logout(){ ctSessOff(); session.role=null; document.documentElement.classList.remove('rol-carn'); clearInterval(clockT); releaseWake(); prevCotizar=null; prevPreparacion=null;
+function logout(){ ctSessOff(); session.role=null; session.realAdmin=false; document.documentElement.classList.remove('rol-carn'); clearInterval(clockT); releaseWake(); prevCotizar=null; prevPreparacion=null;
   document.body.classList.remove('carn-mode');
   if(USE_SUPA && supa){ try{ supa.auth.signOut({scope:'local'}); }catch(e){} } // 'local': cierra SOLO este dispositivo (el global tumbaba la sesión del tablero del carnicero)
   $("#app").classList.add("hidden"); $("#overlayHost").innerHTML=""; $("#login").classList.remove("hidden");
@@ -2848,6 +2890,7 @@ function topbar(extra=""){
     <img src="assets/torito-badge.png" class="badge" alt="">
     <div class="tb-brand tb-brand-h"><img src="assets/torito-wordmark.svg" class="tb-logo" alt="El Torito Carnicería"><span class="tb-role">${session.role==="admin"?"ADMIN":"PRODUCCIÓN"}</span></div>
     <div class="tb-spacer"></div>${extra}
+    <button class="out-btn sw" onclick="switchView()" aria-label="Cambiar a vista carnicero" title="Cambiar a vista carnicero">${ic('swap',20)}<span class="out-lbl">Carnicero</span></button>
     <button class="out-btn" onclick="askLogout()" aria-label="Cerrar sesión" title="Cerrar sesión">${ic('logout',20)}<span class="out-lbl">Salir</span></button>
   </div>`;
 }
@@ -3423,13 +3466,65 @@ function shipParseGeo(t){
 }
 // Los links cortos (maps.app.goo.gl) no dicen coordenadas y el navegador no puede seguirlos: hay que abrirlos.
 const shipIsShortLink=t=>/(maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(t||'');
+/* El link corto se abre del lado del servidor (Edge Function resolve-map) y devuelve las coordenadas.
+   Los pedidos de la tienda casi siempre traen la ubicación así, por eso antes no se podía calcular el envío solo. */
+const _shipLinkCache={};
+async function shipResolveText(text,force){
+  const t=String(text||''), g=shipParseGeo(t);
+  if(g) return {pin:g,src:'coords'};
+  const m=t.match(/https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps)\/[A-Za-z0-9_\-?=&%.]+/i);
+  if(!m) return null;
+  const u=m[0];
+  if(!force && _shipLinkCache[u]) return _shipLinkCache[u];
+  if(typeof supa==='undefined'||!supa||!USE_SUPA) return {err:'sin nube'};
+  try{
+    const ss=await supa.auth.getSession(), tok=ss&&ss.data&&ss.data.session&&ss.data.session.access_token;
+    if(!tok) return {err:'sin sesión'};
+    const ctrl=new AbortController(), tm=setTimeout(()=>ctrl.abort(),10000);
+    const r=await fetch(SUPA_URL+'/functions/v1/resolve-map',{method:'POST',signal:ctrl.signal,
+      headers:{'Content-Type':'application/json',apikey:SUPA_KEY,Authorization:'Bearer '+tok},body:JSON.stringify({url:u})});
+    clearTimeout(tm);
+    const j=await r.json().catch(()=>({}));
+    if(j&&typeof j.lat==='number'&&typeof j.lng==='number'){ const out={pin:{lat:j.lat,lng:j.lng},place:j.place||'',src:'link'}; _shipLinkCache[u]=out; return out; }
+    return {err:'El link no trae un punto (puede estar vencido)'};
+  }catch(e){ return {err:'No pude abrir el link (sin internet o muy lento)'}; }
+}
 
 /* Buscador de direcciones: Photon (OpenStreetMap) — gratis, sin llave.
    El bbox acota a Tegucigalpa: sin él salen resultados de otros países. */
-function shipGeocode(q){
-  return fetch('https://photon.komoot.io/api/?limit=6&lang=default&bbox=-87.50,13.80,-86.90,14.40&lat='
-      +SHIP_CFG.origin.lat+'&lon='+SHIP_CFG.origin.lng+'&q='+encodeURIComponent(q))
-    .then(r=>r.json()).then(j=>(j&&j.features)||[]);
+/* Buscar una colonia:
+   - El buscador (Photon/OpenStreetMap) es «difuso»: con «ignacion» (con n) NO falla, se va a otra colonia «parecida» al otro lado de la ciudad.
+     Por eso se buscan VARIAS versiones (tal cual, sin «colonia/residencial…», y con las faltas de tipeo más comunes corregidas),
+     se juntan los resultados y se ordenan por cuántas palabras de lo escrito aparecen de verdad en el nombre.
+   - Cada resultado trae _score (1 = coincide todo lo escrito). Si el mejor no llega a 1, la app NO salta sola: muestra la lista. */
+const GEO_GENERIC=new Set(['colonia','col','residencial','res','resid','barrio','bo','urbanizacion','urb','aldea','condominio','condominios','tegucigalpa','tegus','tgu','honduras','de','del','la','el','los','las','y','casa','frente','cerca','atras','entrada','calle','avenida','ave','bulevar','blvd','zona','sector','bloque','lote','no','numero']);
+function geoTokens(q){ return OM.tok(q).filter(t=>t&&!GEO_GENERIC.has(t)&&!/^\d+$/.test(t)); }
+function geoVariants(q){
+  const base=String(q||'').trim(), out=[base];
+  const toks=OM.strip(base).replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(Boolean);
+  const core=toks.filter(t=>!GEO_GENERIC.has(t));
+  if(core.length && core.length<toks.length) out.push(core.join(' '));
+  // faltas comunes: «ignacion»→«ignacio», «jose»/«josé» se resuelven solos; terminaciones -ion de nombres propios
+  const fix=toks.map(t=>(t.length>=6&&/ion$/.test(t)&&!/(cion|sion)$/.test(t.replace(/ion$/,'ion')))?t.slice(0,-1):(/(cion)$/.test(t)&&t.length>=7&&['ignacion','asuncion'].includes(t)?t.slice(0,-1):t));
+  const fx=fix.join(' '); if(fx!==toks.join(' ')) out.push(fx);
+  const fxc=fix.filter(t=>!GEO_GENERIC.has(t)).join(' '); if(fxc && !out.includes(fxc)) out.push(fxc);
+  return [...new Set(out.filter(x=>x&&x.length>=3))].slice(0,4);
+}
+function geoScore(q,f){
+  const want=geoTokens(q); if(!want.length) return 0.5;
+  const p=f.properties||{}, hay=OM.tok([p.name,p.street,p.district,p.suburb,p.locality,p.city].filter(Boolean).join(' '));
+  let m=0; want.forEach(t=>{ let b=0; hay.forEach(u=>{ if(t===u) b=Math.max(b,1); else if(t.length>=5&&u.length>=5&&Math.abs(t.length-u.length)<=1&&(t.startsWith(u)||u.startsWith(t))) b=Math.max(b,0.9); }); m+=b; });
+  return m/want.length;
+}
+async function shipGeocode(q){
+  const vs=geoVariants(q);
+  const all=await Promise.all(vs.map(v=>fetch('https://photon.komoot.io/api/?limit=6&lang=default&bbox=-87.50,13.80,-86.90,14.40&lat='
+      +SHIP_CFG.origin.lat+'&lon='+SHIP_CFG.origin.lng+'&q='+encodeURIComponent(v)).then(r=>r.json()).then(j=>(j&&j.features)||[]).catch(()=>[])));
+  const seen=new Set(), feats=[];
+  all.flat().forEach(f=>{ if(!f||!f.geometry) return; const k=f.geometry.coordinates.map(n=>n.toFixed(4)).join(',')+'|'+((f.properties||{}).name||''); if(seen.has(k)) return; seen.add(k); f._score=geoScore(q,f); feats.push(f); });
+  const wn=geoTokens(q).length, ex=f=>Math.abs(OM.tok((f.properties||{}).name||'').filter(t=>!GEO_GENERIC.has(t)).length-wn);
+  feats.sort((a,b)=>b._score-a._score || ex(a)-ex(b) || shipKm(shipFeatPin(a))-shipKm(shipFeatPin(b))); // empate: el nombre más parecido en largo (San Ignacio antes que Paseo San Ignacio), luego el más cerca
+  return feats.slice(0,6);
 }
 function shipLabel(f){
   const p=f.properties||{};
@@ -3459,6 +3554,14 @@ function ensureLeaflet(){
   return _leafletP;
 }
 
+/* Cliente que ya pidió antes: su ubicación del pedido anterior (la que mandó con link). Así un cliente de siempre no depende del buscador. */
+function shipHistoryText(phone,excludeId){
+  const k=_phoneKey(phone); if(!k||k.length!==8) return null;
+  const list=allOrders().filter(o=>o.id!==excludeId && _phoneKey(o.phone)===k && !isRetiro(o)
+      && /(maps\.app\.goo\.gl|goo\.gl\/maps|[?&](?:q|ll)=-?\d|@-?\d{1,2}\.\d)/i.test(o.addr||''))
+    .sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  return list.length?{text:list[0].addr,folio:list[0].folio}:null;
+}
 let shipPin=null, shipPlace='', _shipMap=null, _shipMark=null, _shipLine=null;
 let _shipSug=[], _shipSugI=-1, _shipT=null, _shipSeq=0, _shipSheet=false;
 
@@ -3560,7 +3663,8 @@ function shipHideSug(){ const s=$("#shipSug"); if(s){ s.hidden=true; s.innerHTML
 function shipPaintSug(feats){
   const s=$("#shipSug"); if(!s) return; _shipSug=feats; _shipSugI=-1;
   if(!feats.length){ s.innerHTML='<div class="empty">Sin resultados · movés el pin a mano</div>'; s.hidden=false; return; }
-  s.innerHTML=feats.map((f,i)=>{const l=shipLabel(f);
+  const best=(feats[0]._score||0)>=0.99;
+  s.innerHTML=(best?'':'<div class="empty" style="padding:8px 12px;text-align:left">No hay una coincidencia exacta. ¿Será alguna de estas?</div>')+feats.map((f,i)=>{const l=shipLabel(f);
     return `<button type="button" onclick="shipPickSug(${i})">${esc(l.main)}${l.sub?`<span class="s2">${esc(l.sub)}</span>`:''}</button>`;}).join('');
   s.hidden=false;
 }
@@ -3577,8 +3681,9 @@ function shipSearchGo(){
   if(geo){ shipJumpTo(geo,'Ubicación compartida'); shipHideSug(); return; }
   if(shipIsShortLink(q)){ toast('Ese link corto no trae coordenadas: abrilo y copiá el punto'); return; }
   if(_shipSugI>=0&&_shipSug[_shipSugI]){ shipPickSug(_shipSugI); return; }
-  if(_shipSug.length){ shipPickSug(0); return; }
-  shipGeocode(q).then(fs=>{ if(fs.length){ _shipSug=fs; shipPickSug(0); } else toast('No encontré esa dirección · movés el pin'); })
+  if(_shipSug.length){ if((_shipSug[0]._score||0)>=0.99) shipPickSug(0); else toast('No encontré «'+q+'» exacto · elegí una de la lista'); return; }
+  shipGeocode(q).then(fs=>{ if(!fs.length){ toast('No encontré esa dirección · movés el pin'); return; }
+      if((fs[0]._score||0)>=0.99){ _shipSug=fs; shipPickSug(0); } else { shipPaintSug(fs); toast('No encontré «'+q+'» exacto · elegí una de la lista'); } })
     .catch(()=>toast('Sin internet para buscar · movés el pin'));
 }
 function shipJumpTo(pin,name){
@@ -3630,36 +3735,43 @@ function shipAutoQueue(){
   if(draft.delivery!=='envio') return;
   clearTimeout(_shipAutoT); _shipAutoT=setTimeout(shipAutoRun,700);
 }
-async function shipAutoRun(){
+async function shipAutoRun(force){
   if(draft.delivery!=='envio') return;
   const addr=(draft.addr||'').trim(), zone=(draft.zone||'').trim();
-  const geo=shipParseGeo(addr)||shipParseGeo(zone);
-  if(!geo && (shipIsShortLink(addr)||shipIsShortLink(zone))){
-    // maps.app.goo.gl no dice dónde queda y el navegador no puede seguirlo: hay que abrirlo.
-    draft.shipCalc={err:'Ese link corto no dice dónde queda · abrilo en Maps y copiá el punto'}; shipHintPaint(); return;
-  }
-  const key=geo?('@'+geo.lat.toFixed(5)+','+geo.lng.toFixed(5)):(zone||addr);
-  if(!geo && key.length<4) return;
-  if(key===_shipAutoLast) return;
+  const text=addr+' '+zone;
+  const hasLink=shipIsShortLink(text)||!!shipParseGeo(text);
+  const key=hasLink?('L:'+(text.match(/https?:\S+/)||[text])[0]+'|'+(shipParseGeo(text)?'g':'')):(zone||addr);
+  if(!hasLink && key.length<4) return;
+  if(!force && key===_shipAutoLast) return;
   _shipAutoLast=key;
+  draft.shipCalc={loading:true}; shipHintPaint();
   try{
-    let pin=geo, place=geo?'Ubicación compartida':'';
-    if(!pin){
-      const fs=await shipGeocode(key);
-      if(!fs.length){ draft.shipCalc={err:'No encontré esa dirección · ponelo a mano'}; shipHintPaint(); return; }
-      pin=shipFeatPin(fs[0]); place=shipFeatName(fs[0]);
+    let pin=null, place='', approx=false;
+    if(hasLink){
+      const r=await shipResolveText(text,force);
+      if(!r||r.err){ draft.shipCalc={err:(r&&r.err)||'No pude leer la ubicación'}; shipHintPaint(); return; }
+      pin=r.pin; place=r.place||'Ubicación compartida';
+    }else if(shipHistoryText(draft.phone,null)){
+      const h=shipHistoryText(draft.phone,null), r=await shipResolveText(h.text,force);
+      if(r&&r.pin){ pin=r.pin; place=(r.place||'Ubicación')+' · de su pedido #'+h.folio; }
     }
+    if(!pin && !hasLink){
+      // Texto suelto ("tecnico honduras", "col. X"): el buscador adivina, así que SOLO se sugiere; no se cobra solo.
+      const fs=await shipGeocode(key);
+      if(!fs.length){ draft.shipCalc={err:'No encontré esa dirección · pegá el link de ubicación o ponelo a mano'}; shipHintPaint(); return; }
+      if((fs[0]._score||0)<0.99){ draft.shipCalc={err:'No encontré «'+key+'» exacto (¿otra colonia?) · pegá el link de ubicación o buscalo en el mapa'}; shipHintPaint(); return; }
+      pin=shipFeatPin(fs[0]); place=shipFeatName(fs[0]); approx=true;
+    }
+    if(key!==_shipAutoLast) return; // el texto cambió mientras tanto
     const kmLine=shipKm(pin), out=kmLine>SHIP_CFG.max_km, cg=shipChargedKm(pin), kmCalle=cg.km;
-    draft.shipCalc={km:kmCalle,cost:out?0:shipCost(kmCalle),place,out,pin,source:cg.source}; // se cobra por ruta real (o estimado)
-    // No pisa lo que el admin haya escrito a mano: solo autollena mientras el costo siga siendo automático.
-    if(!out && draft.shipAuto!==false) shipApplySuggested(true);
+    draft.shipCalc={km:kmCalle,cost:out?0:shipCost(kmCalle),place,out,pin,source:cg.source,approx};
+    if(!out && !approx && draft.shipAuto!==false) shipApplySuggested(true);
     shipHintPaint();
-    // Si el costo salió del estimado, medí la ruta real y refiná (sin pisar edición manual).
     if(!out && cg.source!=='ruta'){ shipRouteKm(pin).then(()=>{
-      if(!draft.shipCalc||!draft.shipCalc.pin||_shipKey(draft.shipCalc.pin)!==_shipKey(pin)) return; // el pin cambió
+      if(!draft.shipCalc||!draft.shipCalc.pin||_shipKey(draft.shipCalc.pin)!==_shipKey(pin)) return;
       const kc=shipChargedKm(pin);
-      draft.shipCalc={km:kc.km,cost:shipCost(kc.km),place,out:false,pin,source:kc.source};
-      if(draft.shipAuto!==false) shipApplySuggested(true);
+      draft.shipCalc={km:kc.km,cost:shipCost(kc.km),place,out:false,pin,source:kc.source,approx};
+      if(!approx && draft.shipAuto!==false) shipApplySuggested(true);
       shipHintPaint();
     }); }
   }catch(e){ draft.shipCalc={err:'Sin internet para calcular el envío'}; shipHintPaint(); }
@@ -3673,13 +3785,15 @@ function shipApplySuggested(silent){
 }
 function shipHintHtml(){
   const c=draft.shipCalc;
-  if(!c) return 'Escribí la colonia (o pegá el link de ubicación en la dirección) y calculo el envío solo.';
-  if(c.err) return `${esc(c.err)}<button class="lnk" onclick="openShipMap()">buscar en el mapa</button>`;
+  const redo=`<button class="lnk" onclick="shipAutoRun(true)">recalcular</button>`;
+  if(!c) return 'Pegá el link de ubicación del cliente (o escribí la colonia) y calculo el envío solo.';
+  if(c.loading) return 'Leyendo la ubicación…';
+  if(c.err) return `${esc(c.err)} ${redo}<button class="lnk" onclick="openShipMap()">buscar en el mapa</button>`;
   if(c.out) return `<b>${c.km.toFixed(1)} km</b> · fuera de zona (más de ${SHIP_CFG.max_km} km) · el precio se acuerda a mano
       <button class="lnk" onclick="openShipMap()">ver en el mapa</button>`;
-  return `<b>~${c.km.toFixed(1)} km ${c.source==='ruta'?'por ruta':'por calle'}</b>${c.place?' · '+esc(c.place):''} · sugerido <b>${money(c.cost)}</b>
-      ${draft.shipAuto===false?`<button class="lnk" onclick="shipApplySuggested()">usar ${money(c.cost)}</button>`:''}
-      <button class="lnk" onclick="openShipMap()">ajustar en el mapa</button>`;
+  const usar=(draft.shipAuto===false||c.approx)?`<button class="lnk" onclick="shipApplySuggested()">usar ${money(c.cost)}</button>`:'';
+  return `<b>~${c.km.toFixed(1)} km ${c.source==='ruta'?'por ruta':'por calle'}</b>${c.place?' · '+esc(c.place):''} · ${c.approx?'<b style="color:var(--rojo)">aproximado, confirmalo en el mapa</b> · ':''}sugerido <b>${money(c.cost)}</b>
+      ${usar}${redo}<button class="lnk" onclick="openShipMap()">${c.approx?'confirmar en el mapa':'ajustar en el mapa'}</button>`;
 }
 function shipHintPaint(){ const h=$("#shipHint"); if(h) h.innerHTML=shipHintHtml(); }
 
@@ -4954,6 +5068,7 @@ function renderCarnicero(){
       <button class="ctop-snd" onclick="openSoundSheet()" aria-label="Ajustes">${ic('gear',19)}</button>
       <button class="ctop-push ${pushOn?'on':''}" onclick="togglePush()" aria-label="${pushOn?'Avisos activados':'Activar avisos'}">${ic(pushOn?'bell':'belloff',18)}<span class="cp-lbl">${pushOn?'Avisos ON':'Activar avisos'}</span></button>
       <button class="ctop-sync" id="syncBtn" onclick="manualSync()" aria-label="Actualizar tablero">${ic('sync',16)}<span id="syncClock">actualizado ahora</span></button>
+      <button class="out-btn sw" onclick="switchView()" aria-label="Cambiar a vista admin" title="Cambiar a vista admin">${ic('swap',20)}<span class="out-lbl">Admin</span></button>
       <button class="out-btn" onclick="askLogout()" aria-label="Cerrar sesión" title="Cerrar sesión">${ic('logout',20)}<span class="out-lbl">Salir</span></button>
    </div>
    <div class="carn-tabs" id="carnTabs">${carnTabsHtml()}</div>
@@ -5158,6 +5273,7 @@ function renderCarnOrder(o,vo){
       <div class="sheet-body" id="carnBody">
         <div id="coEditWarn"></div>
         ${deliveryPanelHtml(o)}
+        ${(!isRetiro(o)&&!vo)?'<div id="ordShipBox" class="ship-auto"></div>':''}
         ${vo
           ? (o.note?`<div class="note-banner">${ic('note',16)} <b>Indicación:</b> ${esc(o.note)}</div>`:'')
           : `<div class="cmt-field"><label class="cmt-label">${ic('note',15)} Indicación para el carnicero <span class="cmt-opt">(opcional)</span></label>
@@ -5171,7 +5287,57 @@ function renderCarnOrder(o,vo){
         ${action?`<div class="actbar">${vo?'':`<div class="ab-tot"><span>Total</span><b id="barTot">${money(editGrand())}</b></div>`}${action}</div>`:''}
       </div></div></div>`;
   _openOrderId=o.id; _coEditTrack(); setTimeout(_updateCoEditWarn,60); // co-edición: anunciar y revisar
+  if(!vo && !isRetiro(o)) ordShipInit(o,false);
 }
+/* ENVÍO POR UBICACIÓN en la comanda abierta (lo más importante del pedido a domicilio):
+   lee la ubicación del cliente (link corto, coordenadas o texto), mide la ruta real y pone el precio solo.
+   Si el envío ya tenía un monto, lo respeta y ofrece «Usar L X». Un texto sin link solo se SUGIERE (no se cobra solo). */
+let _ordShip=null;
+async function ordShipInit(o,_unused,force){
+  const box=$("#ordShipBox"); if(!box||!o) return;
+  const id=o.id; box.innerHTML=ordShipHtml({loading:true});
+  const text=[o.addr,o.zone,o.note].filter(Boolean).join(' ');
+  let r=await shipResolveText(text,force), approx=false;
+  if(currentSheetId!==id) return;
+  let hist=null;
+  if(!r||r.err||!r.pin){
+    const h=shipHistoryText(o.phone,o.id);
+    if(h){ const rr=await shipResolveText(h.text); if(currentSheetId!==id) return;
+      if(rr&&rr.pin){ r={pin:rr.pin,place:(rr.place||'Ubicación')+' · de su pedido #'+h.folio,src:'hist'}; hist=h.folio; } }
+  }
+  if(!r||r.err){
+    const q=(cleanAddr(o.addr)||(o.zone||'')).trim();
+    if(q.length>=4){ try{ const fs=await shipGeocode(q); if(fs.length && (fs[0]._score||0)>=0.99){ r={pin:shipFeatPin(fs[0]),place:shipFeatName(fs[0])}; approx=true; } }catch(e){} }
+  }
+  if(currentSheetId!==id) return;
+  if(!r||!r.pin){ _ordShip={id,err:(r&&r.err)||'No encontré dónde queda'}; box.innerHTML=ordShipHtml(_ordShip); return; }
+  const out=shipKm(r.pin)>SHIP_CFG.max_km;
+  if(!out) await shipRouteKm(r.pin);
+  if(currentSheetId!==id) return;
+  const cg=shipChargedKm(r.pin);
+  _ordShip={id,km:cg.km,source:cg.source,cost:out?0:shipCost(cg.km),out,approx,place:r.place||'',pin:r.pin,hist};
+  if(!out && !approx && !(editShipping>0) && !adminEditMode){ editShipping=_ordShip.cost; updateSummary(); persistEdits(true); _ordShip.auto=true; ordShipPatchPanel(); }
+  box.innerHTML=ordShipHtml(_ordShip);
+}
+// El panel de arriba se pintó con el envío guardado (0 = «a convenir»): al poner el precio automático se corrige ahí también.
+function ordShipPatchPanel(){
+  const f=document.querySelector('#overlayHost .dpanel .dp-fee'); if(!f||!(editShipping>0)) return;
+  f.className='dp-fee ok'; f.innerHTML=`<div class="dp-fee-t">${ic('check',16)} Envío ${money(editShipping)}</div><div class="dp-fee-s">Calculado por la ubicación · se guarda al confirmar</div>`;
+  const o=orderById(currentSheetId), pay=document.querySelector('#overlayHost .dpanel .dp-pay');
+  if(o&&pay&&!o.paid) pay.innerHTML=`${ic('clock',15)} Por cobrar · total ${money(editGrand())}`;
+}
+function ordShipHtml(c){
+  const redo=`<button class="lnk" onclick="ordShipInit(orderById(currentSheetId),false,true)">Recalcular</button>`;
+  if(c.loading) return `<div class="sa-t">${ic('pin',16)} Leyendo la ubicación…</div>`;
+  if(c.err) return `<div class="sa-t warn">${ic('pin',16)} No pude calcular el envío solo</div><div class="sa-s">${esc(c.err)}. Ponele el precio a mano.</div><div class="sa-acts">${redo}</div>`;
+  if(c.out) return `<div class="sa-t warn">${ic('pin',16)} Fuera de zona · más de ${SHIP_CFG.max_km} km</div><div class="sa-s">El precio se acuerda a mano.</div><div class="sa-acts">${redo}</div>`;
+  const same=(editShipping===c.cost);
+  const maps=`https://www.google.com/maps?q=${c.pin.lat.toFixed(6)},${c.pin.lng.toFixed(6)}`;
+  return `<div class="sa-t${c.approx?' warn':''}">${ic('pin',16)} ~${c.km.toFixed(1)} km ${c.source==='ruta'?'por ruta':'por calle'} · ${money(c.cost)}${c.approx?' · aproximado':(c.auto?' · puesto automático':(same?' · coincide':''))}</div>
+    <div class="sa-s">${esc(c.place||'Ubicación del pedido')}${c.approx?' · es una búsqueda por el texto: confirmá el punto en el mapa':''}</div>
+    <div class="sa-acts">${same?'':`<button class="lnk strong" onclick="ordShipUse()">Usar ${money(c.cost)}</button>`}${redo}<a class="lnk" href="${maps}" target="_blank" rel="noopener">Ver en mapa</a></div>`;
+}
+function ordShipUse(){ const c=_ordShip; if(!c||c.id!==currentSheetId||!(c.cost>0)) return; editShipping=c.cost; updateSummary(); persistEdits(true); c.auto=false; ordShipPatchPanel(); const b=$("#ordShipBox"); if(b) b.innerHTML=ordShipHtml(c); toast('Envío '+money(c.cost)); }
 let curSheetVO=false, curCotizar=false;
 // Orden de las líneas: en vista editable (cotizar/espera_pago) primero los productos que se PESAN
 // y siguen disponibles → el carnicero valida esos pesos de una. En solo-lectura (preparación/lista)
