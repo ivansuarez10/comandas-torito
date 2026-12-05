@@ -3428,26 +3428,29 @@ const shipKm=p=>{const R=6371,a=SHIP_CFG.origin,dLat=(p.lat-a.lat)*Math.PI/180,d
   x=Math.sin(dLat/2)**2+Math.cos(la1)*Math.cos(la2)*Math.sin(dLng/2)**2;
   return 2*R*Math.asin(Math.sqrt(x));};
 const shipCost=km=>Math.max(SHIP_CFG.base, Math.round((SHIP_CFG.base+SHIP_CFG.per_km*km)/5)*5);
-// Distancia por CALLE estimada = línea recta × factor. Es el RESPALDO: se cobra sobre la
-// RUTA real (OSRM) cuando se puede medir; el factor fijo se queda corto en Tegucigalpa.
-const shipKmStreet=p=>shipKm(p)*(SHIP_CFG.street_factor||1.3);
-const _shipRoute={}; // "lat,lng" -> km (number) o null (OSRM falló); undefined = no consultado aún
+// Distancia que se COBRA = la RUTA EN MOTO (Google, vía la función `mapas`; si Google no
+// responde, el servidor mide en carro con OSRM). Regla de Ivan (4 dic 2026): NUNCA línea recta.
+// La recta (shipKm) solo descarta lo que ya queda a más de max_km: por ruta sería más lejos.
+const _shipRoute={}; // "lat,lng" -> km (number) o null (no se pudo medir); undefined = no consultado aún
+const _shipFuente={}; // "lat,lng" -> 'moto' | 'carro'
 const _shipKey=p=>p.lat.toFixed(5)+','+p.lng.toFixed(5);
-// Distancia REAL por ruta (OSRM, gratis), cacheada por punto. Promise<number|null>.
+const shipSrcLbl=s=>s==='carro'?'por ruta en carro':'en moto';
 function shipRouteKm(pin){
   const k=_shipKey(pin);
   if(_shipRoute[k]!==undefined) return Promise.resolve(_shipRoute[k]);
   try{
-    const ctrl=new AbortController(), tm=setTimeout(()=>ctrl.abort(),6000), o=SHIP_CFG.origin;
-    const u='https://router.project-osrm.org/route/v1/driving/'+o.lng+','+o.lat+';'+pin.lng+','+pin.lat+'?overview=false';
-    return fetch(u,{signal:ctrl.signal}).then(r=>{clearTimeout(tm);return r.ok?r.json():null;})
-      .then(j=>{const m=j&&j.routes&&j.routes[0]&&j.routes[0].distance; const km=(typeof m==='number'&&isFinite(m)&&m>0)?m/1000:null; _shipRoute[k]=km; return km;})
+    const ctrl=new AbortController(), tm=setTimeout(()=>ctrl.abort(),12000);
+    return fetch(SUPA_URL+'/functions/v1/mapas',{method:'POST',signal:ctrl.signal,
+      headers:{'Content-Type':'application/json',apikey:SUPA_KEY,Authorization:'Bearer '+SUPA_KEY},
+      body:JSON.stringify({accion:'ruta',lat:pin.lat,lng:pin.lng})})
+      .then(r=>{clearTimeout(tm);return r.ok?r.json():null;})
+      .then(j=>{const km=(j&&typeof j.km==='number'&&isFinite(j.km)&&j.km>0)?j.km:null; _shipRoute[k]=km; if(km!=null) _shipFuente[k]=j.fuente||'moto'; return km;})
       .catch(()=>{ _shipRoute[k]=null; return null; });
   }catch(e){ _shipRoute[k]=null; return Promise.resolve(null); }
 }
-// km que se COBRA: la ruta real si ya la medimos, si no el estimado ×factor.
-function shipChargedKm(pin){ const r=_shipRoute[_shipKey(pin)];
-  return (typeof r==='number') ? {km:r,source:'ruta'} : {km:shipKm(pin)*(SHIP_CFG.street_factor||1.3),source:'estimado'}; }
+// km que se COBRA: solo la ruta medida. Sin ruta → km:null (el precio se pone a mano).
+function shipChargedKm(pin){ const k=_shipKey(pin), r=_shipRoute[k];
+  return (typeof r==='number') ? {km:r,source:_shipFuente[k]||'moto'} : {km:null,source:(r===undefined?'midiendo':'sin_ruta')}; }
 
 /* Coordenadas dentro de un texto: link de Google Maps (?q= · @ · !3d!4d) o "14.09,-87.19" pegado a mano.
    Los pedidos de la web ya traen "📍 Ubicación: https://maps.google.com/?q=lat,lng" dentro de la dirección. */
@@ -3516,14 +3519,41 @@ function geoScore(q,f){
   let m=0; want.forEach(t=>{ let b=0; hay.forEach(u=>{ if(t===u) b=Math.max(b,1); else if(t.length>=5&&u.length>=5&&Math.abs(t.length-u.length)<=1&&(t.startsWith(u)||u.startsWith(t))) b=Math.max(b,0.9); }); m+=b; });
   return m/want.length;
 }
-async function shipGeocode(q){
+/* Buscador: Google Places (vía la función `mapas`, solo con sesión de Comandas; ~5,000
+   búsquedas gratis al mes y se guardan 30 días). Si Google no responde, cae al Photon de antes.
+   Los resultados se pasan a la misma forma que Photon para que el resto de la app no cambie. */
+async function shipGeocodeGoogle(q){
+  if(typeof supa==='undefined'||!supa||!USE_SUPA) return null;
+  try{
+    const ss=await supa.auth.getSession(), tok=ss&&ss.data&&ss.data.session&&ss.data.session.access_token;
+    if(!tok) return null;
+    const ctrl=new AbortController(), tm=setTimeout(()=>ctrl.abort(),9000);
+    const r=await fetch(SUPA_URL+'/functions/v1/mapas',{method:'POST',signal:ctrl.signal,
+      headers:{'Content-Type':'application/json',apikey:SUPA_KEY,Authorization:'Bearer '+tok},body:JSON.stringify({accion:'buscar',q})});
+    clearTimeout(tm);
+    if(!r.ok) return null;
+    const j=await r.json();
+    if(!j||!Array.isArray(j.lugares)) return null;
+    return j.lugares.map(l=>{ let dir=String(l.direccion||'');
+      dir=dir.replace(/,?\s*Honduras\s*$/i,'');
+      return {geometry:{coordinates:[l.lng,l.lat]},properties:{name:l.nombre||dir.split(',')[0]||'Ubicación',district:dir,_g:1}}; });
+  }catch(e){ return null; }
+}
+async function shipGeocodePhoton(q){
   const vs=geoVariants(q);
   const all=await Promise.all(vs.map(v=>fetch('https://photon.komoot.io/api/?limit=6&lang=default&bbox=-87.50,13.80,-86.90,14.40&lat='
       +SHIP_CFG.origin.lat+'&lon='+SHIP_CFG.origin.lng+'&q='+encodeURIComponent(v)).then(r=>r.json()).then(j=>(j&&j.features)||[]).catch(()=>[])));
+  return all.flat();
+}
+async function shipGeocode(q){
+  const g=await shipGeocodeGoogle(q);
+  const list=(g&&g.length)?g:await shipGeocodePhoton(q);
   const seen=new Set(), feats=[];
-  all.flat().forEach(f=>{ if(!f||!f.geometry) return; const k=f.geometry.coordinates.map(n=>n.toFixed(4)).join(',')+'|'+((f.properties||{}).name||''); if(seen.has(k)) return; seen.add(k); f._score=geoScore(q,f); feats.push(f); });
+  list.forEach(f=>{ if(!f||!f.geometry) return; const k=f.geometry.coordinates.map(n=>n.toFixed(4)).join(',')+'|'+((f.properties||{}).name||''); if(seen.has(k)) return; seen.add(k); f._score=geoScore(q,f); feats.push(f); });
   const wn=geoTokens(q).length, ex=f=>Math.abs(OM.tok((f.properties||{}).name||'').filter(t=>!GEO_GENERIC.has(t)).length-wn);
-  feats.sort((a,b)=>b._score-a._score || ex(a)-ex(b) || shipKm(shipFeatPin(a))-shipKm(shipFeatPin(b))); // empate: el nombre más parecido en largo (San Ignacio antes que Paseo San Ignacio), luego el más cerca
+  // Google ya ordena por relevancia: se respeta su orden salvo que el puntaje diga otra cosa.
+  if(!(g&&g.length)) feats.sort((a,b)=>b._score-a._score || ex(a)-ex(b) || shipKm(shipFeatPin(a))-shipKm(shipFeatPin(b)));
+  else feats.sort((a,b)=>b._score-a._score);
   return feats.slice(0,6);
 }
 function shipLabel(f){
@@ -3569,7 +3599,7 @@ function shipCalcHtml(sheet){
   return `<div class="ship-search">
       <div style="display:flex;gap:8px">
         <input class="inp" id="shipQ" autocomplete="off" enterkeyhint="search"
-          placeholder="Colonia, referencia o link de ubicación" value="${esc(shipPlace||'')}">
+          placeholder="Edificio, negocio, calle, colonia o link de ubicación" value="${esc(shipPlace||'')}">
         <button class="btn ghost btn-ic" onclick="shipSearchGo()" aria-label="Buscar">${ic('search',16)}</button>
       </div>
       <div class="ship-sug" id="shipSug" hidden></div>
@@ -3634,13 +3664,30 @@ function shipRender(){
   }
   const _k=_shipKey(shipPin), _routed=_shipRoute[_k];
   const ruta=(typeof _routed==='number'), measuring=(_routed===undefined);
-  const kmCalle = ruta ? _routed : km*(SHIP_CFG.street_factor||1.3); // se cobra sobre la ruta real (o el estimado)
-  const c=shipCost(kmCalle);
+  if(measuring){
+    rd.className='ship-read';
+    rd.innerHTML=`<div><span class="rl">Midiendo la ruta en moto…</span><span class="rn">${esc(shipPlace||'Punto en el mapa')}</span></div><span class="rc">…</span>`;
+    if(ct) ct.innerHTML='';
+    const _p=shipPin; shipRouteKm(_p).then(()=>{ if(shipPin&&_shipKey(shipPin)===_shipKey(_p)) shipRender(); });
+    return;
+  }
+  if(!ruta){
+    rd.className='ship-read out';
+    rd.innerHTML=`<div><span class="rl">No se pudo medir la ruta</span><span class="rn">${esc(shipPlace||'Punto en el mapa')}</span></div><span class="rc">—</span>`;
+    if(ct) ct.innerHTML='Ni Google ni el respaldo respondieron. Ponele el precio a mano (no se estima en línea recta).';
+    return;
+  }
+  if(_routed>SHIP_CFG.max_km){
+    rd.className='ship-read out';
+    rd.innerHTML=`<div><span class="rl">${_routed.toFixed(1)} km ${shipSrcLbl(_shipFuente[_k])}</span><span class="rn">Fuera de zona · más de ${SHIP_CFG.max_km} km</span></div><span class="rc">—</span>`;
+    if(ct) ct.innerHTML='La tienda no acepta pedidos a domicilio a esta distancia. Si lo vas a llevar igual, el precio se acuerda a mano.';
+    return;
+  }
+  const kmCalle=_routed, c=shipCost(kmCalle);
   rd.className='ship-read';
-  rd.innerHTML=`<div><span class="rl">${here?'En el local':'~'+kmCalle.toFixed(1)+' km '+(ruta?'por ruta':'por calle')}</span>
+  rd.innerHTML=`<div><span class="rl">${here?'En el local':'~'+kmCalle.toFixed(1)+' km '+shipSrcLbl(_shipFuente[_k])}</span>
       <span class="rn">${esc(shipPlace||'Punto en el mapa')}</span></div><span class="rc">${money(c)}</span>`;
-  if(ct) ct.innerHTML=here?'' :`Cuenta: ${money(SHIP_CFG.base)} + ${money(SHIP_CFG.per_km)} × ${kmCalle.toFixed(1)} km = ${money(Math.round(SHIP_CFG.base+SHIP_CFG.per_km*kmCalle))} → redondeado <b>${money(c)}</b>.<br><span style="color:var(--muted-2)">${ruta?'Distancia real por carretera (OSRM).':(measuring?'Estimado; midiendo la ruta real…':'Estimado (no se pudo medir la ruta; ajústalo si hace falta).')}</span>`;
-  if(measuring){ const _p=shipPin; shipRouteKm(_p).then(()=>{ if(shipPin&&_shipKey(shipPin)===_shipKey(_p)) shipRender(); }); }
+  if(ct) ct.innerHTML=here?'' :`Cuenta: ${money(SHIP_CFG.base)} + ${money(SHIP_CFG.per_km)} × ${kmCalle.toFixed(1)} km = ${money(Math.round(SHIP_CFG.base+SHIP_CFG.per_km*kmCalle))} → redondeado <b>${money(c)}</b>.<br><span style="color:var(--muted-2)">${_shipFuente[_k]==='carro'?'Ruta en carro (OSRM): Google no respondió.':'Ruta real en moto (Google Maps).'}</span>`;
 }
 function shipReset(){
   shipPin=null; shipPlace='';
@@ -3655,7 +3702,9 @@ function shipCopy(){
   const km=shipKm(shipPin);
   if(km>SHIP_CFG.max_km){ toast('Fuera de zona'); return; }
   const cg=shipChargedKm(shipPin), kmCalle=cg.km;
-  copy('Envío a domicilio: '+money(shipCost(kmCalle))+' (~'+kmCalle.toFixed(1)+' km '+(cg.source==='ruta'?'por ruta':'por calle')+')');
+  if(kmCalle==null){ toast(cg.source==='midiendo'?'Esperá: estoy midiendo la ruta':'Sin ruta medida · ponelo a mano'); return; }
+  if(kmCalle>SHIP_CFG.max_km){ toast('Fuera de zona'); return; }
+  copy('Envío a domicilio: '+money(shipCost(kmCalle))+' (~'+kmCalle.toFixed(1)+' km '+shipSrcLbl(cg.source)+')');
   toast('Cotización copiada');
 }
 /* --- buscador con sugerencias --- */
@@ -3763,17 +3812,17 @@ async function shipAutoRun(force){
       pin=shipFeatPin(fs[0]); place=shipFeatName(fs[0]); approx=true;
     }
     if(key!==_shipAutoLast) return; // el texto cambió mientras tanto
-    const kmLine=shipKm(pin), out=kmLine>SHIP_CFG.max_km, cg=shipChargedKm(pin), kmCalle=cg.km;
-    draft.shipCalc={km:kmCalle,cost:out?0:shipCost(kmCalle),place,out,pin,source:cg.source,approx};
+    const kmLine=shipKm(pin);
+    if(kmLine>SHIP_CFG.max_km){ draft.shipCalc={km:kmLine,cost:0,place,out:true,pin,approx}; shipHintPaint(); return; }
+    draft.shipCalc={loading:true,msg:'Midiendo la ruta en moto…'}; shipHintPaint();
+    await shipRouteKm(pin);
+    if(key!==_shipAutoLast) return;
+    const cg=shipChargedKm(pin);
+    if(cg.km==null){ draft.shipCalc={err:'No se pudo medir la ruta en moto · ponele el precio a mano'}; shipHintPaint(); return; }
+    const out=cg.km>SHIP_CFG.max_km;
+    draft.shipCalc={km:cg.km,cost:out?0:shipCost(cg.km),place,out,pin,source:cg.source,approx};
     if(!out && !approx && draft.shipAuto!==false) shipApplySuggested(true);
     shipHintPaint();
-    if(!out && cg.source!=='ruta'){ shipRouteKm(pin).then(()=>{
-      if(!draft.shipCalc||!draft.shipCalc.pin||_shipKey(draft.shipCalc.pin)!==_shipKey(pin)) return;
-      const kc=shipChargedKm(pin);
-      draft.shipCalc={km:kc.km,cost:shipCost(kc.km),place,out:false,pin,source:kc.source,approx};
-      if(!approx && draft.shipAuto!==false) shipApplySuggested(true);
-      shipHintPaint();
-    }); }
   }catch(e){ draft.shipCalc={err:'Sin internet para calcular el envío'}; shipHintPaint(); }
 }
 function shipApplySuggested(silent){
@@ -3787,12 +3836,12 @@ function shipHintHtml(){
   const c=draft.shipCalc;
   const redo=`<button class="lnk" onclick="shipAutoRun(true)">recalcular</button>`;
   if(!c) return 'Pegá el link de ubicación del cliente (o escribí la colonia) y calculo el envío solo.';
-  if(c.loading) return 'Leyendo la ubicación…';
+  if(c.loading) return c.msg||'Leyendo la ubicación…';
   if(c.err) return `${esc(c.err)} ${redo}<button class="lnk" onclick="openShipMap()">buscar en el mapa</button>`;
   if(c.out) return `<b>${c.km.toFixed(1)} km</b> · fuera de zona (más de ${SHIP_CFG.max_km} km) · el precio se acuerda a mano
       <button class="lnk" onclick="openShipMap()">ver en el mapa</button>`;
   const usar=(draft.shipAuto===false||c.approx)?`<button class="lnk" onclick="shipApplySuggested()">usar ${money(c.cost)}</button>`:'';
-  return `<b>~${c.km.toFixed(1)} km ${c.source==='ruta'?'por ruta':'por calle'}</b>${c.place?' · '+esc(c.place):''} · ${c.approx?'<b style="color:var(--rojo)">aproximado, confirmalo en el mapa</b> · ':''}sugerido <b>${money(c.cost)}</b>
+  return `<b>~${c.km.toFixed(1)} km ${shipSrcLbl(c.source)}</b>${c.place?' · '+esc(c.place):''} · ${c.approx?'<b style="color:var(--rojo)">aproximado, confirmalo en el mapa</b> · ':''}sugerido <b>${money(c.cost)}</b>
       ${usar}${redo}<button class="lnk" onclick="openShipMap()">${c.approx?'confirmar en el mapa':'ajustar en el mapa'}</button>`;
 }
 function shipHintPaint(){ const h=$("#shipHint"); if(h) h.innerHTML=shipHintHtml(); }
@@ -5311,10 +5360,12 @@ async function ordShipInit(o,_unused,force){
   }
   if(currentSheetId!==id) return;
   if(!r||!r.pin){ _ordShip={id,err:(r&&r.err)||'No encontré dónde queda'}; box.innerHTML=ordShipHtml(_ordShip); return; }
-  const out=shipKm(r.pin)>SHIP_CFG.max_km;
-  if(!out) await shipRouteKm(r.pin);
+  const lejos=shipKm(r.pin)>SHIP_CFG.max_km; // la recta solo descarta: por ruta sería más
+  if(!lejos) await shipRouteKm(r.pin);
   if(currentSheetId!==id) return;
-  const cg=shipChargedKm(r.pin);
+  const cg=lejos?{km:shipKm(r.pin),source:'recta'}:shipChargedKm(r.pin);
+  if(cg.km==null){ _ordShip={id,err:'No se pudo medir la ruta en moto'}; box.innerHTML=ordShipHtml(_ordShip); return; }
+  const out=lejos||cg.km>SHIP_CFG.max_km;
   _ordShip={id,km:cg.km,source:cg.source,cost:out?0:shipCost(cg.km),out,approx,place:r.place||'',pin:r.pin,hist};
   if(!out && !approx && !(editShipping>0) && !adminEditMode){ editShipping=_ordShip.cost; updateSummary(); persistEdits(true); _ordShip.auto=true; ordShipPatchPanel(); }
   box.innerHTML=ordShipHtml(_ordShip);
@@ -5333,7 +5384,7 @@ function ordShipHtml(c){
   if(c.out) return `<div class="sa-t warn">${ic('pin',16)} Fuera de zona · más de ${SHIP_CFG.max_km} km</div><div class="sa-s">El precio se acuerda a mano.</div><div class="sa-acts">${redo}</div>`;
   const same=(editShipping===c.cost);
   const maps=`https://www.google.com/maps?q=${c.pin.lat.toFixed(6)},${c.pin.lng.toFixed(6)}`;
-  return `<div class="sa-t${c.approx?' warn':''}">${ic('pin',16)} ~${c.km.toFixed(1)} km ${c.source==='ruta'?'por ruta':'por calle'} · ${money(c.cost)}${c.approx?' · aproximado':(c.auto?' · puesto automático':(same?' · coincide':''))}</div>
+  return `<div class="sa-t${c.approx?' warn':''}">${ic('pin',16)} ~${c.km.toFixed(1)} km ${shipSrcLbl(c.source)} · ${money(c.cost)}${c.approx?' · aproximado':(c.auto?' · puesto automático':(same?' · coincide':''))}</div>
     <div class="sa-s">${esc(c.place||'Ubicación del pedido')}${c.approx?' · es una búsqueda por el texto: confirmá el punto en el mapa':''}</div>
     <div class="sa-acts">${same?'':`<button class="lnk strong" onclick="ordShipUse()">Usar ${money(c.cost)}</button>`}${redo}<a class="lnk" href="${maps}" target="_blank" rel="noopener">Ver en mapa</a></div>`;
 }
