@@ -1347,6 +1347,29 @@ html.rol-carn .dp-addr{font-size:19px} html.rol-carn .kdel-w{font-size:16px} htm
   html.rol-carn .ctop-sync,.ctop-sync{min-width:44px;min-height:44px;justify-content:center;padding:0 12px}
 }
 @media(max-width:380px){ .ctop-role{font-size:12px;letter-spacing:.04em} .ctop-badge{width:36px;height:36px} }
+/* ===== 7 dic 2026 · Vista carniceros con el mismo look que admin (pedido de Ivan) =====
+   Solo estética: mismos títulos de columna, mismos botones de arriba y mismo botón de acción.
+   Los tamaños de toque del carnicero (≥48/56 px) se mantienen. */
+html.rol-carn .kan-watermark{display:none}
+html.rol-carn .kcol-head .kn{font-size:16px;font-weight:700;letter-spacing:.01em;color:#26262a;gap:0}
+html.rol-carn .kcol-head .kn svg{display:none}
+html.rol-carn .kcol-head .kc{font-size:12px;padding:1px 9px}
+html.rol-carn.bigtext .kcol-head .kn{font-size:17px}
+html.rol-carn .ctop-push,html.rol-carn .ctop-sync{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 12px;border-radius:12px;border:.5px solid var(--line);background:#fff;box-shadow:var(--sh);color:var(--ink);font:600 13.5px var(--font)}
+html.rol-carn .ctop-push.on{color:#1f6b45}
+html.rol-carn .ctop-sync.stale{background:#FBF0D9;color:#8a5a06;border-color:#F0DDB0}
+html.rol-carn .ctop-snd{border-radius:12px;color:var(--ink)}
+html.rol-carn .kmv{border-radius:11px;font-weight:700;box-shadow:none}
+html.rol-carn .kmv.fwd{background:var(--ink);color:#fff;box-shadow:none}
+html.rol-carn .kmv.go{background:#2F6B57;color:#fff;box-shadow:none}
+html.rol-carn .kmv.wa{background:#E7F3EB;color:#17853F;border:none;box-shadow:none;gap:7px}
+html.rol-carn .kmv.wa svg{color:#17853F;flex:none}
+html.rol-carn .kmv.wa:active{background:#D5EBDD}
+@media(min-width:900px){ html.rol-carn #carnKanban{grid-template-columns:repeat(4,minmax(0,1fr))} html.rol-carn #carnKanban>.kcol{flex:1 1 0;min-width:0} }
+html.rol-carn .kmv.wa{text-transform:none;letter-spacing:0;flex:1 1 100%}
+html.rol-carn .kmove:has(.kmv.wa){flex-wrap:wrap}
+/* Celular: 5 botones no caben junto al logo y la palabra (se cortaba «PRODUCC»). Queda el toro y los botones. */
+@media(max-width:430px){ html.rol-carn .ctop{gap:8px;padding-left:14px;padding-right:14px} html.rol-carn .ctop-brand-h{justify-content:flex-start} html.rol-carn .ctop-brand-h .ctop-logo,html.rol-carn .ctop-role{display:none} }
 </style>
 <script>
 function ctSessOff(){ try{ document.documentElement.classList.remove('ct-sess'); }catch(e){} }
@@ -2515,8 +2538,10 @@ function _audioOut(){ if(!_comp){ _comp=_actx.createDynamicsCompressor(); _comp.
    Los tonos se sintetizan una vez (OfflineAudioContext → WAV) — sin archivos externos. */
 /* 3 tonos (los mejores): Campana original + dos inspirados en los avisos más conocidos
    (tri-tono tipo iPhone y din-don de timbre) — sintetizados propios, sin grabaciones con copyright. */
-const TONES={campana:'Campana',timbre:'Timbre',tritono:'Tritono',dindon:'Din-don'};
+const TONES={campana:'Campana',timbre:'Timbre',tritono:'Tritono',dindon:'Din-don',alarma:'Alarma',marimba:'Marimba'};
 let bellTone=(localStorage.getItem('ct_v2_tone') in TONES)?localStorage.getItem('ct_v2_tone'):'campana';
+// 7 dic 2026: un tono DISTINTO cuando ya pagaron y toca preparar (el carnicero sabe qué es sin mirar).
+let bellTonePago=(localStorage.getItem('ct_v2_tone_pago') in TONES)?localStorage.getItem('ct_v2_tone_pago'):'dindon';
 /* Intensidad HORNEADA en el audio (iOS no deja controlar volumen por software):
    fuerte = ganancia máxima + compresión extra para más pegada. */
 const VOLS={suave:'Suave',normal:'Normal',fuerte:'Fuerte'};
@@ -2544,6 +2569,10 @@ async function _toneUrl(name){
     [0,1.0,2.0].forEach(base=>{ for(let i=0;i<14;i++) strike(i%2?1568:1760, base+i*0.05, 0.14, 0.85); });
   } else if(name==='tritono'){ // tres notas ascendentes rápidas tipo aviso de mensaje, ×3
     [0,1.05,2.1].forEach(base=>[1046.5,1318.5,1568].forEach((f,i)=>strike(f, base+i*0.11, 0.6, 0.95)));
+  } else if(name==='alarma'){ // dos tonos alternados, cortos y secos, tipo impresora de comandas de cocina: se oye sobre el ruido
+    [0,1.1,2.2].forEach(base=>{ for(let i=0;i<6;i++) note(i%2?988:1319, base+i*0.12, 0.1, 0.9, 'square'); });
+  } else if(name==='marimba'){ // arpegio de marimba (madera cálida), ×2
+    [0,1.4].forEach(base=>[523.3,659.3,784,1046.5].forEach((f,i)=>{ note(f, base+i*0.13, 0.5, 0.95, 'sine'); note(f*4, base+i*0.13, 0.09, 0.3, 'sine'); }));
   } else if(name==='dindon'){ // timbre de puerta clásico: din(Mi)–don(Do), ×2
     [0,1.5].forEach(base=>{ strike(659.3, base, 1.0, 0.95); strike(523.3, base+0.45, 1.2, 0.9); });
   } else { const seq=[784,1047,1319,1047]; [0,1.0,2.0].forEach(base=>seq.forEach((f,i)=>{ note(f,base+i*0.16,0.4,0.95); note(f*2,base+i*0.16,0.4,0.4,'sine'); })); } // campana Sol-Do-Mi-Do (la de siempre)
@@ -2563,9 +2592,9 @@ function unlockBell(){ try{
   _bell.muted=true; const p=_bell.play();
   if(p&&p.then) p.then(()=>{ _bell.pause(); _bell.muted=false; _bellReady=true; }).catch(()=>{ _bell.muted=false; });
 }catch(e){} }
-async function playBell(){ try{
+async function playBell(tone){ try{
   if(!_bell) return false;
-  _bell.src=await _toneUrl(bellTone); _bell.muted=false; try{_bell.volume=1;}catch(e){}
+  _bell.src=await _toneUrl(tone||bellTone); _bell.muted=false; try{_bell.volume=1;}catch(e){}
   const p=_bell.play(); if(p&&p.then) await p; return true;
 }catch(e){ return false; } }
 // Respaldo Web Audio (mismo timbre fuerte de campana) si el <audio> aún no está autorizado.
@@ -2580,14 +2609,14 @@ function _dingSynth(){ try{ unlockAudio(); const a=_actx; if(!a) return;
 }catch(e){} }
 // force=true (botones de la hoja de sonido) salta el anti-doble; sin force, dos avisos con
 // menos de 4 s entre sí se funden en uno (evita timbrazos encimados al entrar/sincronizar).
-function playDing(force){ if(!soundOn) return;
+function playDing(force,kind){ if(!soundOn) return;
   const now=Date.now(); if(!force && now-lastDingAt<4000) return; lastDingAt=now;
   if(navigator.vibrate) navigator.vibrate([300,120,300,120,300]);
-  playBell().then(ok=>{ if(!ok) _dingSynth(); }).catch(()=>_dingSynth()); }
+  playBell(kind==='pago'?bellTonePago:bellTone).then(ok=>{ if(!ok) _dingSynth(); }).catch(()=>_dingSynth()); }
 /* ===== HOJA DE SONIDO (bocina): silenciar + elegir tono + probar volumen ===== */
 // Versión visible en Ajustes → sirve para confirmar que "Buscar actualización" trajo lo último.
 // SUBIR esta fecha en cada deploy.
-const APP_BUILD='18 nov 2026 · v47';
+const APP_BUILD='7 dic 2026 · v48';
 // Trae la última versión sin tener que desinstalar la PWA: borra los cachés del service worker
 // y recarga. Como el HTML es network-first, la recarga baja el index.html más reciente.
 async function forceUpdate(){
@@ -2609,8 +2638,10 @@ function openSoundSheet(){
    <div class="sheet" style="max-width:420px"><div class="sheet-head"><span class="sh-name">Ajustes</span><button class="x" onclick="closeSheet()" aria-label="Cerrar">${ic('x',16)}</button></div>
    <div class="sheet-body">
      <button class="cat-tg ${soundOn?'on':''}" style="width:100%" onclick="sndToggle()">${ic(soundOn?'sound':'soundoff',16)} ${soundOn?'Timbre activado':'Timbre silenciado'}</button>
-     <div class="sect-label">Tono del timbre</div>
+     <div class="sect-label">Tono · pedido nuevo (cotizar)</div>
      <div class="cat-tgs">${Object.entries(TONES).map(([k,l])=>`<button class="cat-tg ${bellTone===k?'on':''}" onclick="pickTone('${k}')">${l}</button>`).join('')}</div>
+     <div class="sect-label">Tono · ya pagaron (preparar)</div>
+     <div class="cat-tgs">${Object.entries(TONES).map(([k,l])=>`<button class="cat-tg ${bellTonePago===k?'on':''}" onclick="pickTone('${k}','pago')">${l}</button>`).join('')}</div>
      <div class="sect-label">Intensidad</div>
      <div class="cat-tgs">${Object.entries(VOLS).map(([k,l])=>`<button class="cat-tg ${bellVol===k?'on':''}" onclick="pickVol('${k}')">${l}</button>`).join('')}</div>
      <button class="btn red lg block btn-ic" style="margin-top:16px" onclick="playDing(true)">${ic('sound',18)} Probar sonido</button>
@@ -2628,7 +2659,9 @@ function openSoundSheet(){
      <button class="btn ghost lg block btn-ic" onclick="askLogout()">${ic('left',18)} Salir de la sesión</button>`:''}
    </div></div></div>`;
 }
-function pickTone(k){ if(!(k in TONES)) return; bellTone=k; localStorage.setItem('ct_v2_tone',k); openSoundSheet(); playDing(true); }
+function pickTone(k,kind){ if(!(k in TONES)) return;
+  if(kind==='pago'){ bellTonePago=k; localStorage.setItem('ct_v2_tone_pago',k); } else { bellTone=k; localStorage.setItem('ct_v2_tone',k); }
+  openSoundSheet(); playDing(true,kind); }
 function pickVol(k){ if(!(k in VOLS)) return; bellVol=k; localStorage.setItem('ct_v2_vol',k); openSoundSheet(); playDing(true); }
 /* ===== MODO LIGERO (rendimiento en teléfonos de gama media/baja, ej. Honor) ===== */
 // Auto-encendido si el dispositivo reporta poca CPU/RAM; el usuario puede forzarlo desde Ajustes.
@@ -5101,7 +5134,7 @@ function renderCarnicero(){
   prevCotizar=cotizarCount;
   // Aviso al carnicero cuando el ADMIN marca PAGADO → la comanda entra a "En preparación" y ya puede prepararla.
   const prepCount = state.orders.filter(o=>o.status==='preparacion' && !o.held).length; // en pausa (retiro) no cuenta como "a preparar"
-  if(prevPreparacion!==null && prepCount>prevPreparacion){ playDing(); alertC3=true; setTimeout(()=>{alertC3=false; const c=$("#colC3"); if(c) c.classList.remove('alerted');},1800); }
+  if(prevPreparacion!==null && prepCount>prevPreparacion){ playDing(false,'pago'); alertC3=true; setTimeout(()=>{alertC3=false; const c=$("#colC3"); if(c) c.classList.remove('alerted');},1800); }
   prevPreparacion=prepCount;
   const sig=_carnSig();
   if(sig===_carnSigLast){ updateClock(); return; }
@@ -5175,6 +5208,24 @@ function deliveryCardHtml(o){
   return `<div class="kdel"><div class="kdel-w">${ic('pin',15)}<span>${loc?esc(loc):'Sin dirección'}</span></div>
     <div class="kdel-f ${ss.cls}">${ic(ss.cls==='ok'?'check':(ss.cls==='warn'?'clock':'cash'),14)} ${ss.t}</div></div>`;
 }
+/* 7 dic 2026 · El carnicero avisa al cliente por WhatsApp desde el iPad (pedido de Ivan).
+   Abre WhatsApp con el chat del cliente y el mensaje YA ESCRITO según el estado; el carnicero solo toca Enviar.
+   NO es automático: eso necesita la API oficial de Meta (ver WhatsApp-Bot/PLAN.md). */
+const WA_IC='<svg viewBox="0 0 32 32" width="18" height="18" aria-hidden="true"><path d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M11.6 9.8c.3 0 .6 0 .8.6l1.1 2.6c.1.3 0 .6-.2.8l-.8.9c.9 1.8 2.4 3.3 4.2 4.2l.9-.9c.2-.2.5-.3.8-.2l2.6 1.1c.4.2.6.5.5.9-.3 1.6-1.6 2.6-3.2 2.4-4.6-.6-8.4-4.4-9-9-.2-1.6.8-2.9 2.3-3.4z" fill="currentColor"/></svg>';
+function carnWaText(o){
+  const w=(o.clientName||'').trim().split(/\s+/).filter(Boolean);
+  // "Doña María" → "Doña María" (no "Hola Doña"); "Carlos Banegas" → "Carlos"
+  const nm=w.length>1 && /^(don|doña|dona|sr\.?|sra\.?|srta\.?|lic\.?|ing\.?|dr\.?|dra\.?)$/i.test(w[0]) ? w[0]+' '+w[1] : (w[0]||''), hola='Hola'+(nm?' '+nm:'')+' 👋', f=o.folio?' #'+o.folio:'';
+  if(o.status==='espera_pago') return waMessage(o); // la cotización con el total y cómo pagar (la misma que manda el admin)
+  if(o.status==='preparacion') return hola+' Ya estamos preparando tu pedido'+f+' en *Carnicería El Torito*. '+(isRetiro(o)?'Te avisamos cuando esté listo para recoger.':'Te avisamos cuando salga hacia tu casa.');
+  if(o.status==='lista') return isRetiro(o)
+    ? hola+' ¡Tu pedido'+f+' ya está listo! Podés pasar a recogerlo a *Carnicería El Torito*, Mercado San Pablo, Barrio El Manchén.'
+    : hola+' ¡Tu pedido'+f+' ya está listo y sale en camino en un momento! 🛵';
+  return hola+' Te escribimos de *Carnicería El Torito* por tu pedido'+f+'.';
+}
+function carnWa(id){ const o=orderById(id); if(!o) return; const p=_waPhone(o.phone); if(!p){ toast('Este pedido no tiene teléfono'); return; }
+  // wa.me abre la APP de WhatsApp (iPad/Android), no WhatsApp Web
+  window.open('https://wa.me/'+p+'?text='+encodeURIComponent(carnWaText(o)),'_blank','noopener'); }
 function kcard(o,st){
   let footer='';
   if(st==='cotizar') footer=`<button class="kmv fwd" onclick="event.stopPropagation();openCarniceroOrder('${o.id}')">${ic('edit',17)} Cotizar</button>`;
@@ -5200,7 +5251,9 @@ function kcard(o,st){
     ${cardItemsHtml(o,big)}
     ${big?'':cardTotalHtml(o)}
     ${o.paid?`<div class="kpaid">${ic('check',15)} Pagado</div>`:(st==='espera_pago'?`<div class="kwait">${ic('clock',15)} Pendiente de pago (admin)</div>`:"")}
-    ${footer?`<div class="kmove">${footer}</div>`:""}
+    ${(()=>{ const wa=(st==='espera_pago' && _waPhone(o.phone)) // solo con la cotización lista (Ivan, 7 dic)
+        ? `<button class="kmv wa" aria-label="Mandar la cotización por WhatsApp" onclick="event.stopPropagation();carnWa('${o.id}')">${WA_IC} WhatsApp</button>` : '';
+      return (footer||wa)?`<div class="kmove">${footer}${wa}</div>`:''; })()}
   </div>`;
 }
 function moveCard(id,dir){
