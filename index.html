@@ -2616,7 +2616,7 @@ function playDing(force,kind){ if(!soundOn) return;
 /* ===== HOJA DE SONIDO (bocina): silenciar + elegir tono + probar volumen ===== */
 // Versión visible en Ajustes → sirve para confirmar que "Buscar actualización" trajo lo último.
 // SUBIR esta fecha en cada deploy.
-const APP_BUILD='7 dic 2026 · v48';
+const APP_BUILD='14 dic 2026 · v49';
 // Trae la última versión sin tener que desinstalar la PWA: borra los cachés del service worker
 // y recarga. Como el HTML es network-first, la recarga baja el index.html más reciente.
 async function forceUpdate(){
@@ -3466,6 +3466,8 @@ const shipCost=km=>Math.max(SHIP_CFG.base, Math.round((SHIP_CFG.base+SHIP_CFG.pe
 // La recta (shipKm) solo descarta lo que ya queda a más de max_km: por ruta sería más lejos.
 const _shipRoute={}; // "lat,lng" -> km (number) o null (no se pudo medir); undefined = no consultado aún
 const _shipFuente={}; // "lat,lng" -> 'moto' | 'carro'
+let _shipLimitado=0; // última vez que la función respondió 429 (demasiadas consultas seguidas)
+function shipReintentar(){ if(!shipPin) return; delete _shipRoute[_shipKey(shipPin)]; shipRender(); }
 const _shipKey=p=>p.lat.toFixed(5)+','+p.lng.toFixed(5);
 const shipSrcLbl=s=>s==='carro'?'por ruta en carro':'en moto';
 function shipRouteKm(pin){
@@ -3476,7 +3478,7 @@ function shipRouteKm(pin){
     return fetch(SUPA_URL+'/functions/v1/mapas',{method:'POST',signal:ctrl.signal,
       headers:{'Content-Type':'application/json',apikey:SUPA_KEY,Authorization:'Bearer '+SUPA_KEY},
       body:JSON.stringify({accion:'ruta',lat:pin.lat,lng:pin.lng})})
-      .then(r=>{clearTimeout(tm);return r.ok?r.json():null;})
+      .then(r=>{clearTimeout(tm); if(r.status===429) _shipLimitado=Date.now(); return r.ok?r.json():null;})
       .then(j=>{const km=(j&&typeof j.km==='number'&&isFinite(j.km)&&j.km>0)?j.km:null; _shipRoute[k]=km; if(km!=null) _shipFuente[k]=j.fuente||'moto'; return km;})
       .catch(()=>{ _shipRoute[k]=null; return null; });
   }catch(e){ _shipRoute[k]=null; return Promise.resolve(null); }
@@ -3659,7 +3661,10 @@ function shipMountMap(){
     LF.circleMarker([SHIP_CFG.origin.lat,SHIP_CFG.origin.lng],
       {radius:7,color:'#9F2629',weight:2,fillColor:'#9F2629',fillOpacity:.85}).addTo(_shipMap).bindTooltip('El local');
     _shipMark=LF.marker([start.lat,start.lng],{draggable:true,autoPan:true}).addTo(_shipMap);
-    _shipMark.on('drag',e=>shipSetPin(e.target.getLatLng(),''));
+    // Mientras se arrastra solo se mueve la línea; la ruta se mide al SOLTAR (antes pedía una ruta por cada pixel
+    // y en segundos agotaba el límite de la función `mapas` → «No se pudo medir la ruta»).
+    _shipMark.on('drag',e=>shipSetPin(e.target.getLatLng(),'',true));
+    _shipMark.on('dragend',e=>shipSetPin(e.target.getLatLng(),''));
     _shipMap.on('click',e=>{ _shipMark.setLatLng(e.latlng); shipSetPin(e.latlng,''); shipHideSug(); });
     // el contenedor puede medirse antes de estar pintado: sin esto quedan tiles en blanco
     setTimeout(()=>{ if(_shipMap) _shipMap.invalidateSize(); },160);
@@ -3669,13 +3674,16 @@ function shipMountMap(){
     if(el) el.innerHTML='<div class="kempty" style="margin:0;padding:22px 14px">Sin internet para el mapa · podés escribir la colonia igual</div>';
   });
 }
-function shipSetPin(ll,place){
+function shipSetPin(ll,place,dragging){
   shipPin={lat:ll.lat,lng:ll.lng}; if(place!=null) shipPlace=place;
   if(_shipMap&&window.L){
     if(_shipLine){ _shipMap.removeLayer(_shipLine); }
     _shipLine=window.L.polyline([[SHIP_CFG.origin.lat,SHIP_CFG.origin.lng],[shipPin.lat,shipPin.lng]],
       {color:'#9F2629',weight:2,opacity:.65,dashArray:'6 6'}).addTo(_shipMap);
   }
+  if(dragging){ const rd=$("#shipRead"), ct=$("#shipCuenta");
+    if(rd){ rd.className='ship-read'; rd.innerHTML='<div><span class="rl">Soltá el pin para medir la ruta</span><span class="rn">Punto en el mapa</span></div><span class="rc">…</span>'; }
+    if(ct) ct.innerHTML=''; return; }
   shipRender();
 }
 function shipRender(){
@@ -3707,7 +3715,10 @@ function shipRender(){
   if(!ruta){
     rd.className='ship-read out';
     rd.innerHTML=`<div><span class="rl">No se pudo medir la ruta</span><span class="rn">${esc(shipPlace||'Punto en el mapa')}</span></div><span class="rc">—</span>`;
-    if(ct) ct.innerHTML='Ni Google ni el respaldo respondieron. Ponele el precio a mano (no se estima en línea recta).';
+    if(ct) ct.innerHTML=(Date.now()-_shipLimitado<120000
+      ? 'Hubo demasiadas consultas seguidas; se libera en unos minutos.'
+      : 'Ni Google ni el respaldo respondieron.')
+      +' <a href="#" onclick="shipReintentar();return false"><b>Reintentar</b></a> · o ponele el precio a mano.';
     return;
   }
   if(_routed>SHIP_CFG.max_km){
@@ -3802,7 +3813,7 @@ function adminEnvios(){
     <div class="sect-label">Cómo se calcula</div>
     <div class="card" style="padding:14px">
       <div class="ship-note" style="margin:0">
-        <b>${money(SHIP_CFG.base)} de base + ${money(SHIP_CFG.per_km)} por kilómetro</b> en línea recta desde el local,
+        <b>${money(SHIP_CFG.base)} de base + ${money(SHIP_CFG.per_km)} por kilómetro</b> de la ruta en moto desde el local (Google Maps; nunca línea recta),
         redondeado a L 5. Más de ${SHIP_CFG.max_km} km = fuera de zona.<br>
         Punto de partida: ${esc(SHIP_CFG.label)}.<br>
         Los montos se cambian en el panel de la tienda; acá se leen solos.
